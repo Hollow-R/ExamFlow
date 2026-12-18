@@ -3,12 +3,14 @@ import os
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 from sqlalchemy import inspect
 
 from examflow import _migrate_question_schema, create_app
 from examflow.extensions import db
 from examflow.models import (
+    CodeTestCase,
     Exam,
     ExamAssignment,
     ExamQuestion,
@@ -180,6 +182,72 @@ class ExamWorkflowTests(unittest.TestCase):
             self.assertEqual(question.expected_answer, "Ankara")
             self.assertEqual(question.options, [])
 
+    def test_teacher_can_create_coding_question_and_test_cases(self):
+        self.login("teacher", "teacher-pass")
+        response = self.client.post(
+            "/teacher/questions",
+            data={
+                "question_type": "coding",
+                "text": "Verilen sayıyı ikiyle çarpın.",
+                "category_id": str(self.category_id),
+                "difficulty": "medium",
+                "starter_code": "#include <stdio.h>\nint main(void) { return 0; }",
+                "expected_time_complexity": "O(1)",
+                "expected_space_complexity": "O(1)",
+                "test_timeout_ms": "2000",
+                "test_score_weight": "60",
+                "time_complexity_weight": "25",
+                "space_complexity_weight": "15",
+                "test_input": ["3", "10"],
+                "test_output": ["6", "20"],
+                "test_timeout": ["2000", "2000"],
+                "test_hidden": ["1"],
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        with self.app.app_context():
+            question = Question.query.filter_by(
+                text="Verilen sayıyı ikiyle çarpın."
+            ).one()
+            self.assertEqual(question.question_type, "coding")
+            self.assertEqual(question.expected_time_complexity, "O(1)")
+            self.assertEqual(question.test_score_weight, 60)
+            self.assertEqual(question.time_complexity_weight, 25)
+            self.assertEqual(question.space_complexity_weight, 15)
+            self.assertEqual(len(question.test_cases), 2)
+            self.assertFalse(question.test_cases[0].is_hidden)
+            self.assertTrue(question.test_cases[1].is_hidden)
+
+    def test_coding_question_rejects_invalid_score_weights(self):
+        self.login("teacher", "teacher-pass")
+        response = self.client.post(
+            "/teacher/questions",
+            data={
+                "question_type": "coding",
+                "text": "Test ağırlıklarını doğrula.",
+                "category_id": str(self.category_id),
+                "difficulty": "easy",
+                "expected_time_complexity": "O(1)",
+                "expected_space_complexity": "O(1)",
+                "test_timeout_ms": "2000",
+                "test_score_weight": "60",
+                "time_complexity_weight": "20",
+                "space_complexity_weight": "10",
+                "test_input": [""],
+                "test_output": ["ok"],
+                "test_timeout": ["2000"],
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            "Kod puanı ağırlıkları toplam 100 olmalıdır.".encode("utf-8"),
+            response.data,
+        )
+        with self.app.app_context():
+            self.assertIsNone(
+                Question.query.filter_by(text="Test ağırlıklarını doğrula.").first()
+            )
+
     def test_existing_question_table_migrates_without_losing_rows(self):
         with self.app.app_context():
             db.drop_all()
@@ -343,6 +411,74 @@ class ExamWorkflowTests(unittest.TestCase):
         results = self.client.get("/teacher/exams/{}/results".format(exam_id))
         self.assertIn("Öğrenci yanıtı".encode("utf-8"), results.data)
         self.assertIn("aNkArA".encode("utf-8"), results.data)
+
+    def test_student_can_submit_coding_answer_and_store_result(self):
+        with self.app.app_context():
+            coding = Question(
+                teacher_id=self.teacher_id,
+                category_id=self.category_id,
+                text="Bir sayı okuyup yazdırın.",
+                difficulty="easy",
+                question_type="coding",
+                starter_code="#include <stdio.h>\nint main(void) { return 0; }",
+                expected_time_complexity="O(1)",
+                expected_space_complexity="O(1)",
+                test_timeout_ms=2000,
+                test_score_weight=60,
+                time_complexity_weight=25,
+                space_complexity_weight=15,
+            )
+            coding.test_cases = [
+                CodeTestCase(
+                    position=0,
+                    input_text="",
+                    expected_output="hello",
+                    timeout_ms=2000,
+                    is_hidden=False,
+                )
+            ]
+            db.session.add(coding)
+            db.session.commit()
+            coding_id = coding.id
+
+        self.login("student")
+        assignment_id, _ = self.create_assignment(
+            starts_at=datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=1),
+            question_ids=[coding_id],
+        )
+        with self.app.app_context():
+            exam_question_id = db.session.get(
+                ExamAssignment, assignment_id
+            ).exam.exam_questions[0].id
+        with patch(
+            "examflow.student.routes.compile_and_run",
+            return_value={
+                "compile_success": True,
+                "compile_output": "Derleme başarılı.",
+                "test_passed": 0,
+                "test_total": 1,
+                "test_results": [],
+                "time_complexity": "O(1)",
+                "space_complexity": "O(n)",
+                "peak_memory_kb": 0,
+                "execution_time_ms": 1,
+            },
+        ):
+            response = self.client.post(
+                "/student/exams/{}".format(assignment_id),
+                data={
+                    "code_answer_{}".format(exam_question_id): "#include <stdio.h>\nint main(void) { puts(\"hello\"); return 0; }"
+                },
+            )
+        self.assertEqual(response.status_code, 302)
+        with self.app.app_context():
+            assignment = db.session.get(ExamAssignment, assignment_id)
+            self.assertIsNotNone(assignment.submitted_at)
+            self.assertEqual(len(assignment.code_answers), 1)
+            code_answer = assignment.code_answers[0]
+            self.assertIn("hello", code_answer.source_code)
+            self.assertEqual(code_answer.score, 25)
+            self.assertIsInstance(code_answer.report_json, str)
 
     def test_student_registration_receives_future_exams_only(self):
         future_starts = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(

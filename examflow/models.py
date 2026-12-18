@@ -46,7 +46,7 @@ class Question(db.Model):
     __tablename__ = "questions"
     __table_args__ = (
         CheckConstraint(
-            "question_type IN ('multiple_choice', 'classic')",
+            "question_type IN ('multiple_choice', 'classic', 'coding')",
             name="ck_questions_type",
         ),
         CheckConstraint(
@@ -66,6 +66,13 @@ class Question(db.Model):
         db.String(20), nullable=False, default="multiple_choice"
     )
     expected_answer = db.Column(db.Text, nullable=False, default="")
+    starter_code = db.Column(db.Text, nullable=False, default="")
+    expected_time_complexity = db.Column(db.String(20), nullable=False, default="")
+    expected_space_complexity = db.Column(db.String(20), nullable=False, default="")
+    test_timeout_ms = db.Column(db.Integer, nullable=False, default=2000)
+    test_score_weight = db.Column(db.Integer, nullable=False, default=70)
+    time_complexity_weight = db.Column(db.Integer, nullable=False, default=15)
+    space_complexity_weight = db.Column(db.Integer, nullable=False, default=15)
     category = db.relationship("QuestionCategory")
     options = db.relationship(
         "QuestionOption",
@@ -73,6 +80,29 @@ class Question(db.Model):
         cascade="all, delete-orphan",
         order_by="QuestionOption.id",
     )
+    test_cases = db.relationship(
+        "CodeTestCase",
+        backref="question",
+        cascade="all, delete-orphan",
+        order_by="CodeTestCase.position",
+    )
+
+
+class CodeTestCase(db.Model):
+    __tablename__ = "code_test_cases"
+    __table_args__ = (
+        UniqueConstraint(
+            "question_id", "position", name="uq_code_test_case_position"
+        ),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    question_id = db.Column(db.Integer, db.ForeignKey("questions.id"), nullable=False)
+    position = db.Column(db.Integer, nullable=False)
+    input_text = db.Column(db.Text, nullable=False, default="")
+    expected_output = db.Column(db.Text, nullable=False)
+    timeout_ms = db.Column(db.Integer, nullable=False, default=2000)
+    is_hidden = db.Column(db.Boolean, nullable=False, default=False)
 
 
 class QuestionOption(db.Model):
@@ -91,6 +121,10 @@ class Exam(db.Model):
             "duration_minutes BETWEEN 1 AND 480",
             name="ck_exams_duration",
         ),
+        CheckConstraint(
+            "mc_weight + classic_weight + coding_weight = 100",
+            name="ck_exams_score_weights",
+        ),
     )
 
     id = db.Column(db.Integer, primary_key=True)
@@ -99,6 +133,9 @@ class Exam(db.Model):
     starts_at = db.Column(db.DateTime, nullable=False)
     duration_minutes = db.Column(db.Integer, nullable=False)
     created_at = db.Column(db.DateTime, nullable=False)
+    mc_weight = db.Column(db.Integer, nullable=False, default=40)
+    classic_weight = db.Column(db.Integer, nullable=False, default=30)
+    coding_weight = db.Column(db.Integer, nullable=False, default=30)
     exam_questions = db.relationship(
         "ExamQuestion",
         backref="exam",
@@ -137,6 +174,7 @@ class ExamAssignment(db.Model):
     student_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     submitted_at = db.Column(db.DateTime)
     score = db.Column(db.Integer)
+    weighted_score = db.Column(db.Integer, nullable=False, default=0)
     student = db.relationship("User")
     answers = db.relationship(
         "StudentAnswer",
@@ -145,6 +183,11 @@ class ExamAssignment(db.Model):
     )
     text_answers = db.relationship(
         "TextStudentAnswer",
+        backref="assignment",
+        cascade="all, delete-orphan",
+    )
+    code_answers = db.relationship(
+        "CodeStudentAnswer",
         backref="assignment",
         cascade="all, delete-orphan",
     )
@@ -188,6 +231,34 @@ class TextStudentAnswer(db.Model):
         db.Integer, db.ForeignKey("exam_questions.id"), nullable=False
     )
     answer_text = db.Column(db.Text, nullable=False)
+    exam_question = db.relationship("ExamQuestion")
+
+
+class CodeStudentAnswer(db.Model):
+    __tablename__ = "code_student_answers"
+    __table_args__ = (
+        UniqueConstraint(
+            "assignment_id", "exam_question_id", name="uq_assignment_code_answer"
+        ),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    assignment_id = db.Column(
+        db.Integer, db.ForeignKey("exam_assignments.id"), nullable=False
+    )
+    exam_question_id = db.Column(
+        db.Integer, db.ForeignKey("exam_questions.id"), nullable=False
+    )
+    source_code = db.Column(db.Text, nullable=False, default="")
+    compile_output = db.Column(db.Text, nullable=False, default="")
+    test_passed = db.Column(db.Integer, nullable=False, default=0)
+    test_total = db.Column(db.Integer, nullable=False, default=0)
+    time_complexity = db.Column(db.String(20), nullable=False, default="")
+    space_complexity = db.Column(db.String(20), nullable=False, default="")
+    peak_memory_kb = db.Column(db.Integer, nullable=False, default=0)
+    execution_time_ms = db.Column(db.Integer, nullable=False, default=0)
+    score = db.Column(db.Integer, nullable=False, default=0)
+    report_json = db.Column(db.Text, nullable=False, default="{}")
     exam_question = db.relationship("ExamQuestion")
 
 

@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from ..auth.decorators import roles_required
 from ..extensions import db
 from ..models import (
+    CodeTestCase,
     Exam,
     ExamAssignment,
     ExamQuestion,
@@ -22,6 +23,10 @@ from . import teacher_bp
 DIFFICULTIES = ("easy", "medium", "hard")
 MAX_OPTIONS = 4
 MIN_OPTIONS = 2
+TIME_COMPLEXITIES = (
+    "O(1)", "O(log n)", "O(n)", "O(n log n)", "O(n^2)", "O(n^3)", "O(2^n)"
+)
+SPACE_COMPLEXITIES = ("O(1)", "O(log n)", "O(n)", "O(n^2)")
 
 
 def _utc_now():
@@ -81,6 +86,55 @@ def _question_form_values():
     )
 
 
+def _coding_question_form_values():
+    starter_code = request.form.get("starter_code", "")
+    expected_time = request.form.get("expected_time_complexity", "")
+    expected_space = request.form.get("expected_space_complexity", "")
+    timeout_ms = request.form.get("test_timeout_ms", type=int)
+    input_values = request.form.getlist("test_input")
+    output_values = request.form.getlist("test_output")
+    timeout_values = request.form.getlist("test_timeout", type=int)
+    hidden_values = set(request.form.getlist("test_hidden"))
+    test_score_weight = request.form.get("test_score_weight", type=int)
+    time_complexity_weight = request.form.get("time_complexity_weight", type=int)
+    space_complexity_weight = request.form.get("space_complexity_weight", type=int)
+
+    test_cases = []
+    for index, (input_text, expected_output) in enumerate(
+        zip(input_values, output_values)
+    ):
+        if not expected_output.strip() and not input_text:
+            continue
+        test_timeout = (
+            timeout_values[index]
+            if index < len(timeout_values)
+            else (timeout_ms or 2000)
+        )
+        test_cases.append(
+            {
+                "position": len(test_cases),
+                "input_text": input_text,
+                "expected_output": expected_output,
+                "timeout_ms": (
+                    test_timeout
+                    if test_timeout is not None and 100 <= test_timeout <= 10000
+                    else 2000
+                ),
+                "is_hidden": str(index) in hidden_values,
+            }
+        )
+    return (
+        starter_code,
+        expected_time,
+        expected_space,
+        timeout_ms if timeout_ms is not None else 2000,
+        test_cases,
+        test_score_weight if test_score_weight is not None else 70,
+        time_complexity_weight if time_complexity_weight is not None else 15,
+        space_complexity_weight if space_complexity_weight is not None else 15,
+    )
+
+
 def _validate_question_values(
     text,
     category_id,
@@ -89,6 +143,7 @@ def _validate_question_values(
     expected_answer,
     options,
     correct_option,
+    coding_values=None,
 ):
     if not text:
         return "Soru metni zorunludur."
@@ -100,7 +155,7 @@ def _validate_question_values(
         return "Geçerli bir kategori seçin."
     if difficulty not in DIFFICULTIES:
         return "Geçerli bir zorluk seviyesi seçin."
-    if question_type not in ("multiple_choice", "classic"):
+    if question_type not in ("multiple_choice", "classic", "coding"):
         return "Geçerli bir soru türü seçin."
     if question_type == "classic" and not expected_answer:
         return "Klasik soru için beklenen cevap zorunludur."
@@ -112,6 +167,25 @@ def _validate_question_values(
         correct_option is None or not 0 <= correct_option < len(options)
     ):
         return "Doğru cevabı şıklardan seçin."
+    if question_type == "coding":
+        (
+            _, expected_time, expected_space, timeout_ms, test_cases,
+            test_weight, time_weight, space_weight,
+        ) = coding_values
+        if expected_time not in TIME_COMPLEXITIES:
+            return "Beklenen zaman karmaşıklığı seçin."
+        if expected_space not in SPACE_COMPLEXITIES:
+            return "Beklenen yer karmaşıklığı seçin."
+        if not 100 <= timeout_ms <= 10000:
+            return "Test süre aşımı 100 ile 10000 ms arasında olmalıdır."
+        if any(weight < 0 or weight > 100 for weight in (
+            test_weight, time_weight, space_weight
+        )) or test_weight + time_weight + space_weight != 100:
+            return "Kod puanı ağırlıkları toplam 100 olmalıdır."
+        if not test_cases:
+            return "Kodlama sorusu için en az bir test case ekleyin."
+        if any(len(case["expected_output"]) > 10000 for case in test_cases):
+            return "Beklenen çıktılar en fazla 10000 karakter olabilir."
     return None
 
 
@@ -140,6 +214,14 @@ def questions():
     form_expected_answer = ""
     form_options = []
     form_correct_option = None
+    form_starter_code = ""
+    form_expected_time_complexity = "O(n)"
+    form_expected_space_complexity = "O(1)"
+    form_test_timeout_ms = 2000
+    form_test_cases = []
+    form_test_score_weight = 70
+    form_time_complexity_weight = 15
+    form_space_complexity_weight = 15
 
     if request.method == "POST":
         (
@@ -158,6 +240,17 @@ def questions():
         form_expected_answer = expected_answer
         form_options = request.form.getlist("option_text")
         form_correct_option = request.form.get("correct_option", type=int)
+        coding_values = _coding_question_form_values()
+        (
+            form_starter_code,
+            form_expected_time_complexity,
+            form_expected_space_complexity,
+            form_test_timeout_ms,
+            form_test_cases,
+            form_test_score_weight,
+            form_time_complexity_weight,
+            form_space_complexity_weight,
+        ) = coding_values
         error = _validate_question_values(
             text,
             category_id,
@@ -166,6 +259,7 @@ def questions():
             expected_answer,
             options,
             correct_option,
+            coding_values,
         )
         if error:
             flash(error, "danger")
@@ -179,11 +273,43 @@ def questions():
                 expected_answer=(
                     expected_answer if question_type == "classic" else ""
                 ),
+                starter_code=(
+                    form_starter_code if question_type == "coding" else ""
+                ),
+                expected_time_complexity=(
+                    form_expected_time_complexity
+                    if question_type == "coding"
+                    else ""
+                ),
+                expected_space_complexity=(
+                    form_expected_space_complexity
+                    if question_type == "coding"
+                    else ""
+                ),
+                test_timeout_ms=(
+                    form_test_timeout_ms
+                    if question_type == "coding"
+                    else 2000
+                ),
+                test_score_weight=form_test_score_weight,
+                time_complexity_weight=form_time_complexity_weight,
+                space_complexity_weight=form_space_complexity_weight,
             )
             if question_type == "multiple_choice":
                 question.options = [
                     QuestionOption(text=option, is_correct=index == correct_option)
                     for index, option in enumerate(options)
+                ]
+            if question_type == "coding":
+                question.test_cases = [
+                    CodeTestCase(
+                        position=test_case["position"],
+                        input_text=test_case["input_text"],
+                        expected_output=test_case["expected_output"],
+                        timeout_ms=test_case["timeout_ms"],
+                        is_hidden=test_case["is_hidden"],
+                    )
+                    for test_case in form_test_cases
                 ]
             db.session.add(question)
             try:
@@ -212,6 +338,16 @@ def questions():
         form_expected_answer=form_expected_answer,
         form_options=form_options,
         form_correct_option=form_correct_option,
+        time_complexities=TIME_COMPLEXITIES,
+        space_complexities=SPACE_COMPLEXITIES,
+        form_starter_code=form_starter_code,
+        form_expected_time_complexity=form_expected_time_complexity,
+        form_expected_space_complexity=form_expected_space_complexity,
+        form_test_timeout_ms=form_test_timeout_ms,
+        form_test_cases=form_test_cases,
+        form_test_score_weight=form_test_score_weight,
+        form_time_complexity_weight=form_time_complexity_weight,
+        form_space_complexity_weight=form_space_complexity_weight,
     )
 
 
@@ -256,6 +392,14 @@ def edit_question(question_id):
     form_expected_answer = None
     form_options = None
     form_correct_option = None
+    form_starter_code = None
+    form_expected_time_complexity = None
+    form_expected_space_complexity = None
+    form_test_timeout_ms = None
+    form_test_cases = None
+    form_test_score_weight = None
+    form_time_complexity_weight = None
+    form_space_complexity_weight = None
 
     if request.method == "POST":
         (
@@ -274,6 +418,17 @@ def edit_question(question_id):
         form_expected_answer = expected_answer
         form_options = request.form.getlist("option_text")
         form_correct_option = request.form.get("correct_option", type=int)
+        coding_values = _coding_question_form_values()
+        (
+            form_starter_code,
+            form_expected_time_complexity,
+            form_expected_space_complexity,
+            form_test_timeout_ms,
+            form_test_cases,
+            form_test_score_weight,
+            form_time_complexity_weight,
+            form_space_complexity_weight,
+        ) = coding_values
         error = _validate_question_values(
             text,
             category_id,
@@ -282,6 +437,7 @@ def edit_question(question_id):
             expected_answer,
             options,
             correct_option,
+            coding_values,
         )
         if error:
             flash(error, "danger")
@@ -293,6 +449,31 @@ def edit_question(question_id):
             question.expected_answer = (
                 expected_answer if question_type == "classic" else ""
             )
+            question.starter_code = (
+                form_starter_code if question_type == "coding" else ""
+            )
+            question.expected_time_complexity = (
+                form_expected_time_complexity
+                if question_type == "coding"
+                else ""
+            )
+            question.expected_space_complexity = (
+                form_expected_space_complexity
+                if question_type == "coding"
+                else ""
+            )
+            question.test_timeout_ms = (
+                form_test_timeout_ms if question_type == "coding" else 2000
+            )
+            question.test_score_weight = (
+                form_test_score_weight if question_type == "coding" else 70
+            )
+            question.time_complexity_weight = (
+                form_time_complexity_weight if question_type == "coding" else 15
+            )
+            question.space_complexity_weight = (
+                form_space_complexity_weight if question_type == "coding" else 15
+            )
             question.options = (
                 [
                     QuestionOption(text=option, is_correct=index == correct_option)
@@ -301,6 +482,19 @@ def edit_question(question_id):
                 if question_type == "multiple_choice"
                 else []
             )
+            if question_type == "coding":
+                question.test_cases = [
+                    CodeTestCase(
+                        position=test_case["position"],
+                        input_text=test_case["input_text"],
+                        expected_output=test_case["expected_output"],
+                        timeout_ms=test_case["timeout_ms"],
+                        is_hidden=test_case["is_hidden"],
+                    )
+                    for test_case in form_test_cases
+                ]
+            else:
+                question.test_cases = []
             db.session.commit()
             flash("Soru güncellendi.", "success")
             return redirect(url_for("teacher.questions"))
@@ -317,6 +511,16 @@ def edit_question(question_id):
         form_expected_answer=form_expected_answer,
         form_options=form_options,
         form_correct_option=form_correct_option,
+        time_complexities=TIME_COMPLEXITIES,
+        space_complexities=SPACE_COMPLEXITIES,
+        form_starter_code=form_starter_code,
+        form_expected_time_complexity=form_expected_time_complexity,
+        form_expected_space_complexity=form_expected_space_complexity,
+        form_test_timeout_ms=form_test_timeout_ms,
+        form_test_cases=form_test_cases,
+        form_test_score_weight=form_test_score_weight,
+        form_time_complexity_weight=form_time_complexity_weight,
+        form_space_complexity_weight=form_space_complexity_weight,
     )
 
 
@@ -346,6 +550,9 @@ def exams():
         title = request.form.get("title", "").strip()
         starts_at_value = request.form.get("starts_at_utc", "")
         duration_minutes = request.form.get("duration_minutes", type=int)
+        mc_weight = request.form.get("mc_weight", type=int, default=40)
+        classic_weight = request.form.get("classic_weight", type=int, default=30)
+        coding_weight = request.form.get("coding_weight", type=int, default=30)
         question_ids = request.form.getlist("question_ids", type=int)
         unique_question_ids = list(dict.fromkeys(question_ids))
 
@@ -353,6 +560,13 @@ def exams():
             flash("Sınav adı 1 ile 120 karakter arasında olmalıdır.", "danger")
         elif duration_minutes is None or not 1 <= duration_minutes <= 480:
             flash("Sınav süresi 1 ile 480 dakika arasında olmalıdır.", "danger")
+        elif (
+            mc_weight < 0
+            or classic_weight < 0
+            or coding_weight < 0
+            or mc_weight + classic_weight + coding_weight != 100
+        ):
+            flash("Puan ağırlıkları 0 veya daha büyük olmalı ve toplamları 100 olmalıdır.", "danger")
         elif not unique_question_ids:
             flash("Sınava en az bir soru ekleyin.", "danger")
         else:
@@ -393,6 +607,9 @@ def exams():
                         starts_at=starts_at,
                         duration_minutes=duration_minutes,
                         created_at=_utc_now(),
+                        mc_weight=mc_weight,
+                        classic_weight=classic_weight,
+                        coding_weight=coding_weight,
                     )
                     exam.exam_questions = [
                         ExamQuestion(question=question, position=index)
@@ -443,12 +660,59 @@ def exam_results(exam_id):
         .order_by(User.full_name)
         .all()
     )
+    submitted = [assignment for assignment in assignments if assignment.submitted_at]
+    submitted_scores = [
+        assignment.weighted_score for assignment in submitted
+    ]
+    code_answers = [
+        answer
+        for assignment in submitted
+        for answer in assignment.code_answers
+    ]
+    class_average = (
+        round(sum(submitted_scores) / len(submitted_scores), 1)
+        if submitted_scores
+        else 0
+    )
+    code_pass_ratio = (
+        round(
+            sum(
+                answer.test_passed / answer.test_total
+                if answer.test_total
+                else 0
+                for answer in code_answers
+            ) / len(code_answers) * 100,
+            1,
+        )
+        if code_answers
+        else 0
+    )
+    average_execution_ms = (
+        round(
+            sum(answer.execution_time_ms for answer in code_answers)
+            / len(code_answers)
+        )
+        if code_answers
+        else 0
+    )
+    space_complexity_counts = {
+        complexity: sum(
+            1 for answer in code_answers
+            if answer.space_complexity == complexity
+        )
+        for complexity in SPACE_COMPLEXITIES
+    }
     return render_template(
         "teacher/results.html",
         exam=exam,
         assignments=assignments,
         now=_utc_now(),
         ends_at=exam.starts_at + timedelta(minutes=exam.duration_minutes),
+        class_average=class_average,
+        submitted_count=len(submitted),
+        code_pass_ratio=code_pass_ratio,
+        average_execution_ms=average_execution_ms,
+        space_complexity_counts=space_complexity_counts,
     )
 
 

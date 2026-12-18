@@ -116,6 +116,7 @@ def create_app(test_config=None):
     with app.app_context():
         db.create_all()
         _migrate_question_schema()
+        _migrate_final_schema()
 
     return app
 
@@ -166,10 +167,133 @@ def _migrate_question_schema():
                     "VARCHAR(20) NOT NULL DEFAULT 'multiple_choice'"
                 )
             )
+            existing_columns.add("question_type")
         if "expected_answer" not in existing_columns:
             connection.execute(
                 text(
                     "ALTER TABLE questions ADD COLUMN expected_answer "
                     "TEXT NOT NULL DEFAULT ''"
+                )
+            )
+            existing_columns.add("expected_answer")
+        for column_name, column_sql in (
+            ("starter_code", "TEXT NOT NULL DEFAULT ''"),
+            ("expected_time_complexity", "VARCHAR(20) NOT NULL DEFAULT ''"),
+            ("expected_space_complexity", "VARCHAR(20) NOT NULL DEFAULT ''"),
+            ("test_timeout_ms", "INTEGER NOT NULL DEFAULT 2000"),
+            ("test_score_weight", "INTEGER NOT NULL DEFAULT 70"),
+            ("time_complexity_weight", "INTEGER NOT NULL DEFAULT 15"),
+            ("space_complexity_weight", "INTEGER NOT NULL DEFAULT 15"),
+        ):
+            if column_name not in existing_columns:
+                connection.execute(
+                    text(
+                        "ALTER TABLE questions ADD COLUMN {} {}".format(
+                            column_name, column_sql
+                        )
+                    )
+                )
+
+        table_sql_row = connection.execute(
+            text(
+                "SELECT sql FROM sqlite_master "
+                "WHERE type = 'table' AND name = 'questions'"
+            )
+        ).fetchone()
+        table_sql = table_sql_row[0] if table_sql_row else ""
+        if "ck_questions_type" in (table_sql or "") and (
+            "'multiple_choice', 'classic'" in table_sql
+            and "'coding'" not in table_sql
+        ):
+            connection.exec_driver_sql("PRAGMA foreign_keys = OFF")
+            connection.exec_driver_sql("PRAGMA legacy_alter_table = ON")
+            connection.exec_driver_sql(
+                "ALTER TABLE questions RENAME TO questions_legacy"
+            )
+            connection.exec_driver_sql(
+                """
+                CREATE TABLE questions (
+                    id INTEGER NOT NULL PRIMARY KEY,
+                    teacher_id INTEGER NOT NULL,
+                    category_id INTEGER NOT NULL,
+                    text TEXT NOT NULL,
+                    difficulty VARCHAR(10) NOT NULL,
+                    question_type VARCHAR(20) NOT NULL DEFAULT 'multiple_choice',
+                    expected_answer TEXT NOT NULL DEFAULT '',
+                    starter_code TEXT NOT NULL DEFAULT '',
+                    expected_time_complexity VARCHAR(20) NOT NULL DEFAULT '',
+                    expected_space_complexity VARCHAR(20) NOT NULL DEFAULT '',
+                    test_timeout_ms INTEGER NOT NULL DEFAULT 2000,
+                    test_score_weight INTEGER NOT NULL DEFAULT 70,
+                    time_complexity_weight INTEGER NOT NULL DEFAULT 15,
+                    space_complexity_weight INTEGER NOT NULL DEFAULT 15,
+                    FOREIGN KEY(teacher_id) REFERENCES users (id),
+                    FOREIGN KEY(category_id) REFERENCES question_categories (id),
+                    CONSTRAINT ck_questions_type CHECK (
+                        question_type IN ('multiple_choice', 'classic', 'coding')
+                    ),
+                    CONSTRAINT ck_questions_difficulty CHECK (
+                        difficulty IN ('easy', 'medium', 'hard')
+                    )
+                )
+                """
+            )
+            connection.exec_driver_sql(
+                """
+                INSERT INTO questions (
+                    id, teacher_id, category_id, text, difficulty, question_type,
+                    expected_answer, starter_code, expected_time_complexity,
+                    expected_space_complexity, test_timeout_ms, test_score_weight,
+                    time_complexity_weight, space_complexity_weight
+                )
+                SELECT id, teacher_id, category_id, text, difficulty,
+                       question_type, expected_answer,
+                       COALESCE(starter_code, ''),
+                       COALESCE(expected_time_complexity, ''),
+                       COALESCE(expected_space_complexity, ''),
+                       COALESCE(test_timeout_ms, 2000),
+                       COALESCE(test_score_weight, 70),
+                       COALESCE(time_complexity_weight, 15),
+                       COALESCE(space_complexity_weight, 15)
+                FROM questions_legacy
+                """
+            )
+            connection.exec_driver_sql("DROP TABLE questions_legacy")
+            connection.exec_driver_sql("PRAGMA legacy_alter_table = OFF")
+            connection.exec_driver_sql("PRAGMA foreign_keys = ON")
+
+
+def _migrate_final_schema():
+    if db.engine.dialect.name != "sqlite":
+        raise RuntimeError("Şema güncellemesi yalnızca SQLite için yapılandırılmıştır.")
+
+    with db.engine.begin() as connection:
+        exam_columns = {
+            column["name"] for column in inspect(db.engine).get_columns("exams")
+        }
+        for column_name, default_value in (
+            ("mc_weight", "40"),
+            ("classic_weight", "30"),
+            ("coding_weight", "30"),
+        ):
+            if column_name not in exam_columns:
+                connection.execute(
+                    text(
+                        "ALTER TABLE exams ADD COLUMN {} "
+                        "INTEGER NOT NULL DEFAULT {}".format(
+                            column_name, default_value
+                        )
+                    )
+                )
+
+        assignment_columns = {
+            column["name"]
+            for column in inspect(db.engine).get_columns("exam_assignments")
+        }
+        if "weighted_score" not in assignment_columns:
+            connection.execute(
+                text(
+                    "ALTER TABLE exam_assignments ADD COLUMN "
+                    "weighted_score INTEGER NOT NULL DEFAULT 0"
                 )
             )

@@ -58,7 +58,6 @@ Sunucu ve öğrenciler, bilgisayarlar arası bağlantıya izin veren aynı ağda
 olmalıdır. Öğretmen bilgisayarının yerel IP adresini `ipconfig` komutuyla bulun.
 `127.0.0.1` yalnızca öğretmen bilgisayarında kullanılabilir.
 
-## Vize kapsamındaki davranışlar
 
 - Öğretmenler çoktan seçmeli ve klasik soru ekleyebilir, düzenleyebilir,
   silebilir; soruları kategorilendirip zorluk belirleyebilir, zamanlanmış sınav
@@ -72,6 +71,20 @@ olmalıdır. Öğretmen bilgisayarının yerel IP adresini `ipconfig` komutuyla 
 - Başarılı gönderimler merkezi SQLite veritabanına kaydedilir ve
   `instance/submission_logs.jsonl` dosyasına yazılır. Öğretmen son gönderim
   loglarını uygulamada inceleyebilir.
+
+## Kodlama soruları
+
+Öğretmen soru türü olarak C kodlamayı seçip başlangıç iskeleti, test case'ler,
+beklenen zaman/alan karmaşıklığı ve puan ağırlıklarını tanımlayabilir.
+Öğrenciler kodu derleyip test edebilir; gönderimde test geçişi ve karmaşıklık
+uygunluğu puanlanır. Kodlama puanında test, zaman ve alan ağırlıklarının toplamı
+100 olmalıdır.
+
+Zaman ve alan karmaşıklığı mevcut sürümde kaynak kod yapısından (döngüler,
+özyineleme ve boyuta bağlı bellek ayırma) statik olarak tahmin edilir. Bu tahmin
+gerçek çalışma süresi veya RAM kullanımı ölçümü değildir; C dilinin tüm sözdizimi
+ve algoritmaları için kesin sonuç garantisi vermez. Derleme için sunucu
+bilgisayarında GCC veya Clang bulunmalıdır.
 
 Varsayılan `0000` davet kodu ve şifrelenmemiş HTTP bağlantısı yalnızca güvenilir
 bir sınıf ağı içindir.

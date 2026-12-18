@@ -53,12 +53,13 @@
                         {% if not categories %}
                             <p class="text-secondary mb-0">Önce bir kategori oluşturun.</p>
                         {% else %}
-                        <form method="post" action="{{ url_for('teacher.questions') }}">
+                        <form method="post" action="{{ url_for('teacher.questions') }}" id="question-create-form">
                             <div class="mb-3">
                                 <label class="form-label" for="question-type">Soru türü</label>
                                 <select class="form-select" id="question-type" name="question_type" required>
                                     <option value="multiple_choice" {% if form_question_type == 'multiple_choice' %}selected{% endif %}>Çoktan seçmeli</option>
                                     <option value="classic" {% if form_question_type == 'classic' %}selected{% endif %}>Klasik</option>
+                                    <option value="coding" {% if form_question_type == 'coding' %}selected{% endif %}>C kodlama</option>
                                 </select>
                             </div>
                             <div class="mb-3">
@@ -89,6 +90,73 @@
                                 <textarea class="form-control" id="expected-answer" name="expected_answer" rows="3" maxlength="10000">{{ form_expected_answer or '' }}</textarea>
                                 <div class="form-text">Otomatik puanlama, baştaki/sondaki boşlukları ve büyük-küçük harf farkını yok sayarak tam metin eşleşmesi yapar.</div>
                             </div>
+                            <fieldset class="mt-3" id="coding-fields" hidden>
+                                <legend class="form-label">C kodlama ayarları</legend>
+                                <div class="mb-3">
+                                    <label class="form-label" for="starter-code">Başlangıç kodu</label>
+                                    <textarea class="form-control font-monospace" id="starter-code" name="starter_code" rows="7">{{ form_starter_code or '' }}</textarea>
+                                </div>
+                                <div class="row g-3 mb-3">
+                                    <div class="col-6">
+                                        <label class="form-label" for="expected-time">Beklenen zaman</label>
+                                        <select class="form-select" id="expected-time" name="expected_time_complexity">
+                                            {% for complexity in time_complexities %}
+                                                <option value="{{ complexity }}" {% if form_expected_time_complexity == complexity %}selected{% endif %}>{{ complexity }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label" for="expected-space">Beklenen bellek</label>
+                                        <select class="form-select" id="expected-space" name="expected_space_complexity">
+                                            {% for complexity in space_complexities %}
+                                                <option value="{{ complexity }}" {% if form_expected_space_complexity == complexity %}selected{% endif %}>{{ complexity }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label" for="test-timeout">Varsayılan test süresi (ms)</label>
+                                    <input class="form-control" id="test-timeout" name="test_timeout_ms" type="number" min="100" max="10000" value="{{ form_test_timeout_ms or 2000 }}">
+                                </div>
+                                <fieldset class="mb-3">
+                                    <legend class="form-label">Kod puanı ağırlıkları (toplam 100)</legend>
+                                    <div class="row g-2">
+                                        <div class="col-4"><label class="form-label small" for="test-score-weight">Testler</label><input class="form-control code-weight" id="test-score-weight" name="test_score_weight" type="number" min="0" max="100" value="{{ form_test_score_weight }}"></div>
+                                        <div class="col-4"><label class="form-label small" for="time-complexity-weight">Zaman</label><input class="form-control code-weight" id="time-complexity-weight" name="time_complexity_weight" type="number" min="0" max="100" value="{{ form_time_complexity_weight }}"></div>
+                                        <div class="col-4"><label class="form-label small" for="space-complexity-weight">Bellek</label><input class="form-control code-weight" id="space-complexity-weight" name="space_complexity_weight" type="number" min="0" max="100" value="{{ form_space_complexity_weight }}"></div>
+                                    </div>
+                                    <div class="form-text code-weight-total">Toplam: 100</div>
+                                </fieldset>
+                                <div id="test-case-list">
+                                    {% set test_cases = form_test_cases or [] %}
+                                    {% if test_cases %}
+                                        {% for test_case in test_cases %}
+                                            <div class="border rounded p-3 mb-2 test-case-row">
+                                                <div class="row g-2">
+                                                    <div class="col-5"><textarea class="form-control" name="test_input" rows="3" placeholder="Girdi">{{ test_case.input_text }}</textarea></div>
+                                                    <div class="col-5"><textarea class="form-control" name="test_output" rows="3" placeholder="Beklenen çıktı" required>{{ test_case.expected_output }}</textarea></div>
+                                                    <div class="col-2 d-flex flex-column">
+                                                        <input class="form-control mb-2" name="test_timeout" type="number" min="100" max="10000" value="{{ test_case.timeout_ms }}">
+                                                        <label class="form-check-label small"><input class="form-check-input" type="checkbox" name="test_hidden" value="{{ loop.index0 }}" {% if test_case.is_hidden %}checked{% endif %}> Gizli</label>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        {% endfor %}
+                                    {% else %}
+                                        <div class="border rounded p-3 mb-2 test-case-row">
+                                            <div class="row g-2">
+                                                <div class="col-5"><textarea class="form-control" name="test_input" rows="3" placeholder="Girdi"></textarea></div>
+                                                <div class="col-5"><textarea class="form-control" name="test_output" rows="3" placeholder="Beklenen çıktı" required></textarea></div>
+                                                <div class="col-2 d-flex flex-column">
+                                                    <input class="form-control mb-2" name="test_timeout" type="number" min="100" max="10000" value="2000">
+                                                    <label class="form-check-label small"><input class="form-check-input" type="checkbox" name="test_hidden" value="0"> Gizli</label>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    {% endif %}
+                                </div>
+                                <button class="btn btn-outline-secondary btn-sm" type="button" id="add-test-case">Test case ekle</button>
+                            </fieldset>
                             <fieldset class="mt-3" id="multiple-choice-fields">
                                 <legend class="form-label">Şıklar ve doğru cevap</legend>
                                 <div id="option-list">
@@ -127,11 +195,14 @@
                                                 <p class="fw-semibold mb-2">{{ question.text }}</p>
                                                 <div class="d-flex flex-wrap gap-2 mb-2">
                                                     <span class="badge text-bg-light">{{ question.category.name }}</span>
-                                                    <span class="badge text-bg-info">{{ 'Klasik' if question.question_type == 'classic' else 'Çoktan seçmeli' }}</span>
+                                                    <span class="badge text-bg-info">{{ 'Klasik' if question.question_type == 'classic' else ('C kodlama' if question.question_type == 'coding' else 'Çoktan seçmeli') }}</span>
                                                     <span class="badge text-bg-secondary">{{ {'easy': 'Kolay', 'medium': 'Orta', 'hard': 'Zor'}[question.difficulty] }}</span>
                                                 </div>
                                                 {% if question.question_type == 'classic' %}
                                                     <p class="small text-success mb-0">Beklenen cevap: {{ question.expected_answer }}</p>
+                                                {% elif question.question_type == 'coding' %}
+                                                    <p class="small text-secondary mb-1">{{ question.test_cases|length }} test case · Zaman {{ question.expected_time_complexity }} · Bellek {{ question.expected_space_complexity }}</p>
+                                                    <p class="small text-secondary mb-0">Puan ağırlığı: test {{ question.test_score_weight }}% · zaman {{ question.time_complexity_weight }}% · bellek {{ question.space_complexity_weight }}%</p>
                                                 {% else %}
                                                     <ol class="small text-secondary mb-0">
                                                         {% for option in question.options %}
@@ -164,14 +235,21 @@
     const multipleChoiceFields = document.getElementById("multiple-choice-fields");
     const expectedAnswerGroup = document.getElementById("expected-answer-group");
     const expectedAnswerInput = document.getElementById("expected-answer");
+    const codingFields = document.getElementById("coding-fields");
     const optionInputs = document.querySelectorAll(".option-text");
     const correctOptions = document.querySelectorAll(".correct-option");
+    const codingInputs = codingFields.querySelectorAll("input, textarea, select");
+    const codeWeights = codingFields.querySelectorAll(".code-weight");
+    const codeWeightTotal = codingFields.querySelector(".code-weight-total");
 
     function updateQuestionTypeFields() {
         const isMultipleChoice = questionType.value === "multiple_choice";
+        const isClassic = questionType.value === "classic";
+        const isCoding = questionType.value === "coding";
         multipleChoiceFields.hidden = !isMultipleChoice;
-        expectedAnswerGroup.hidden = isMultipleChoice;
-        expectedAnswerInput.required = !isMultipleChoice;
+        expectedAnswerGroup.hidden = !isClassic;
+        codingFields.hidden = !isCoding;
+        expectedAnswerInput.required = isClassic;
         optionInputs.forEach(function (input) {
             input.disabled = !isMultipleChoice;
         });
@@ -179,9 +257,47 @@
             input.disabled = !isMultipleChoice;
             input.required = isMultipleChoice;
         });
+        codingInputs.forEach(function (input) {
+            input.disabled = !isCoding;
+        });
     }
 
     questionType.addEventListener("change", updateQuestionTypeFields);
     updateQuestionTypeFields();
+    function updateCodeWeightTotal() {
+        let total = 0;
+        codeWeights.forEach(function (input) { total += Number(input.value) || 0; });
+        codeWeightTotal.textContent = "Toplam: " + total;
+        codeWeightTotal.classList.toggle("text-danger", total !== 100);
+    }
+    codeWeights.forEach(function (input) {
+        input.addEventListener("input", updateCodeWeightTotal);
+    });
+    updateCodeWeightTotal();
+    document.getElementById("question-create-form").addEventListener("submit", function (event) {
+        if (questionType.value === "coding" &&
+            Array.from(codeWeights).reduce(function (total, input) {
+                return total + (Number(input.value) || 0);
+            }, 0) !== 100) {
+            event.preventDefault();
+            alert("Kod puanı ağırlıklarının toplamı 100 olmalıdır.");
+        }
+    });
+
+    document.getElementById("add-test-case").addEventListener("click", function () {
+        const list = document.getElementById("test-case-list");
+        const index = list.querySelectorAll(".test-case-row").length;
+        const row = document.createElement("div");
+        row.className = "border rounded p-3 mb-2 test-case-row";
+        row.innerHTML =
+            '<div class="row g-2">' +
+            '<div class="col-5"><textarea class="form-control" name="test_input" rows="3" placeholder="Girdi"></textarea></div>' +
+            '<div class="col-5"><textarea class="form-control" name="test_output" rows="3" placeholder="Beklenen çıktı" required></textarea></div>' +
+            '<div class="col-2 d-flex flex-column">' +
+            '<input class="form-control mb-2" name="test_timeout" type="number" min="100" max="10000" value="2000">' +
+            '<label class="form-check-label small"><input class="form-check-input" type="checkbox" name="test_hidden" value="' + index + '"> Gizli</label>' +
+            '</div></div>';
+        list.appendChild(row);
+    });
 </script>
 {% endblock %}

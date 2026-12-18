@@ -78,7 +78,11 @@ olmalıdır. Öğretmen bilgisayarının yerel IP adresini `ipconfig` komutuyla 
 beklenen zaman/alan karmaşıklığı ve puan ağırlıklarını tanımlayabilir.
 Öğrenciler kodu derleyip test edebilir; gönderimde test geçişi ve karmaşıklık
 uygunluğu puanlanır. Kodlama puanında test, zaman ve alan ağırlıklarının toplamı
-100 olmalıdır.
+100 olmalıdır. Öğrenci ekranı görünür testlerin ayrıntılarını ve gizli testlerin
+yalnızca geçiş özetini gösterir; öğretmen sonuç ekranında tüm test ayrıntılarını
+ve derleme çıktısını görebilir. Sınav puanı hesaplanırken yalnız sınavda bulunan
+soru türlerinin ağırlıkları kullanılır ve bu ağırlıklar 100 puanlık ölçeğe
+normalize edilir.
 
 Zaman ve alan karmaşıklığı mevcut sürümde kaynak kod yapısından (döngüler,
 özyineleme ve boyuta bağlı bellek ayırma) statik olarak tahmin edilir. Bu tahmin

@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timedelta, timezone
 
 from flask import abort, current_app, flash, redirect, render_template, request, url_for
@@ -669,6 +670,21 @@ def exam_results(exam_id):
         for assignment in submitted
         for answer in assignment.code_answers
     ]
+    code_reports = {}
+    for answer in code_answers:
+        try:
+            report = json.loads(answer.report_json)
+        except (TypeError, ValueError):
+            current_app.logger.exception(
+                "Invalid code evaluation report for answer %s", answer.id
+            )
+            abort(500)
+        if not isinstance(report, dict):
+            current_app.logger.error(
+                "Invalid code evaluation report for answer %s", answer.id
+            )
+            abort(500)
+        code_reports[answer.id] = report
     class_average = (
         round(sum(submitted_scores) / len(submitted_scores), 1)
         if submitted_scores
@@ -713,6 +729,7 @@ def exam_results(exam_id):
         code_pass_ratio=code_pass_ratio,
         average_execution_ms=average_execution_ms,
         space_complexity_counts=space_complexity_counts,
+        code_reports=code_reports,
     )
 
 

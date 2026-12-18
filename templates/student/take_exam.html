@@ -77,6 +77,23 @@
                                     {% if report.compile_output %}<pre class="small mb-0 mt-2">{{ report.compile_output }}</pre>{% endif %}
                                     {% if report.compile_success %}
                                         <p class="small mb-1 mt-2">Geçen test: {{ report.test_passed }} / {{ report.test_total }}</p>
+                                        {% if report.hidden_test_total %}
+                                            <p class="small mb-2">Gizli testler: {{ report.hidden_test_passed }} / {{ report.hidden_test_total }} geçti</p>
+                                        {% endif %}
+                                        {% if report.visible_test_results %}
+                                            <ul class="list-group list-group-flush mt-2">
+                                                {% for test in report.visible_test_results %}
+                                                    <li class="list-group-item px-0">
+                                                        <div class="d-flex justify-content-between">
+                                                            <strong>Test {{ test.position }}</strong>
+                                                            <span class="{% if test.passed %}text-success{% else %}text-danger{% endif %}">{{ 'Geçti' if test.passed else ('Zaman aşımı' if test.timeout else 'Kaldı') }}</span>
+                                                        </div>
+                                                        <div class="small text-secondary">Beklenen: <code>{{ test.expected_output }}</code> · Alınan: <code>{{ test.actual_output }}</code></div>
+                                                        {% if test.error_output %}<pre class="small text-danger mb-0">{{ test.error_output }}</pre>{% endif %}
+                                                    </li>
+                                                {% endfor %}
+                                            </ul>
+                                        {% endif %}
                                     {% endif %}
                                     <p class="small mb-0 mt-2">Kaynak koddan statik tahmin: zaman {{ report.time_complexity }} · bellek {{ report.space_complexity }}</p>
                                     <p class="small mb-0">Bu tahmin çalışma süresi veya gerçek RAM ölçümü değildir.</p>

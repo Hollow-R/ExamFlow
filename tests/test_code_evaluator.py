@@ -1,3 +1,4 @@
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -99,6 +100,61 @@ class CodeEvaluatorTests(unittest.TestCase):
         self.assertFalse(result["compile_success"])
         self.assertEqual(result["time_complexity"], "O(n)")
         self.assertEqual(result["space_complexity"], "O(1)")
+
+    def test_compile_errors_keep_static_complexity_analysis(self):
+        source = """
+        int main(void) {
+            for (int i = 0; i < n; i++) {}
+            return 0;
+        }
+        """
+        compile_error = subprocess.CompletedProcess(
+            ["gcc"], 1, stdout=b"", stderr=b"syntax error"
+        )
+        with patch("examflow.code_evaluator.shutil.which", return_value="gcc"):
+            with patch(
+                "examflow.code_evaluator.subprocess.run",
+                return_value=compile_error,
+            ):
+                result = compile_and_run(source, [])
+        self.assertFalse(result["compile_success"])
+        self.assertEqual(result["time_complexity"], "O(n)")
+        self.assertEqual(result["space_complexity"], "O(1)")
+
+    def test_only_visible_test_details_are_separated_from_hidden_tests(self):
+        def fake_run(command, **kwargs):
+            if command[0] == "gcc":
+                return subprocess.CompletedProcess(command, 0, b"", b"")
+            return subprocess.CompletedProcess(
+                command, 0, kwargs["input"] + "!", ""
+            )
+
+        with patch("examflow.code_evaluator.shutil.which", return_value="gcc"):
+            with patch(
+                "examflow.code_evaluator.subprocess.run",
+                side_effect=fake_run,
+            ):
+                result = compile_and_run(
+                    "int main(void) { return 0; }",
+                    [
+                        {
+                            "input_text": "visible",
+                            "expected_output": "visible!",
+                            "timeout_ms": 2000,
+                        },
+                        {
+                            "input_text": "hidden",
+                            "expected_output": "hidden!",
+                            "timeout_ms": 2000,
+                            "is_hidden": True,
+                        },
+                    ],
+                )
+        self.assertEqual(result["test_passed"], 2)
+        self.assertEqual(len(result["visible_test_results"]), 1)
+        self.assertEqual(result["visible_test_results"][0]["position"], 1)
+        self.assertEqual(result["hidden_test_passed"], 1)
+        self.assertEqual(result["hidden_test_total"], 1)
 
     def test_compiles_and_runs_test_cases_when_gcc_is_available(self):
         source = """

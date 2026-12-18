@@ -113,6 +113,10 @@ def compile_and_run(source_code, test_cases, timeout_ms=2000):
                 "test_passed": 0,
                 "test_total": len(test_cases),
                 "test_results": [],
+                "time_complexity": time_complexity,
+                "space_complexity": space_complexity,
+                "peak_memory_kb": 0,
+                "execution_time_ms": 0,
             }
 
         results = []
@@ -190,6 +194,16 @@ def compile_and_run(source_code, test_cases, timeout_ms=2000):
         "test_passed": passed,
         "test_total": len(test_cases),
         "test_results": results,
+        "visible_test_results": [
+            result for result in results if not result["hidden"]
+        ],
+        "hidden_test_passed": sum(
+            1 for result in results
+            if result["hidden"] and result["passed"]
+        ),
+        "hidden_test_total": sum(
+            1 for result in results if result["hidden"]
+        ),
         "time_complexity": time_complexity,
         "space_complexity": space_complexity,
         "peak_memory_kb": peak_memory_kb,

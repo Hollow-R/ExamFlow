@@ -253,14 +253,26 @@ def take_exam(assignment_id):
                         if coding_total
                         else 0
                     )
+                    active_categories = []
+                    if mc_total:
+                        active_categories.append((mc_ratio, exam.mc_weight))
+                    if classic_total:
+                        active_categories.append((classic_ratio, exam.classic_weight))
+                    if coding_total:
+                        active_categories.append((coding_ratio, exam.coding_weight))
+                    active_weight = sum(weight for _, weight in active_categories)
                     assignment.answers = answers
                     assignment.text_answers = text_answers
                     assignment.code_answers = code_answers
                     assignment.score = score
-                    assignment.weighted_score = round(
-                        mc_ratio * exam.mc_weight
-                        + classic_ratio * exam.classic_weight
-                        + coding_ratio * exam.coding_weight
+                    assignment.weighted_score = (
+                        round(
+                            sum(ratio * weight for ratio, weight in active_categories)
+                            * 100
+                            / active_weight
+                        )
+                        if active_weight
+                        else 0
                     )
                     assignment.submitted_at = now
                     db.session.commit()

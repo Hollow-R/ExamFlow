@@ -73,12 +73,30 @@
                                                                 {% endif %}
                                                             {% endfor %}
                                                             {% if code_result.answer %}
+                                                                {% set code_report = code_reports.get(code_result.answer.id, {}) %}
+                                                                <p class="small mb-1"><strong>Derleme:</strong> {{ 'Başarılı' if code_report.get('compile_success') else 'Başarısız' }}</p>
+                                                                {% if code_result.answer.compile_output %}<details class="mb-2"><summary>Derleme çıktısı</summary><pre class="small mb-0 mt-2">{{ code_result.answer.compile_output }}</pre></details>{% endif %}
                                                                 <p class="small mb-1"><strong>Testler:</strong> {{ code_result.answer.test_passed }} / {{ code_result.answer.test_total }}</p>
                                                                 <p class="small mb-1"><strong>Kod puanı:</strong> {{ code_result.answer.score }} / 100</p>
                                                                 <p class="small mb-1"><strong>Zaman:</strong> {{ code_result.answer.time_complexity }} · Beklenen: {{ exam_question.question.expected_time_complexity }}</p>
                                                                 <p class="small mb-1"><strong>Bellek:</strong> {{ code_result.answer.space_complexity }} · Beklenen: {{ exam_question.question.expected_space_complexity }}</p>
                                                                 <p class="small mb-1"><strong>Çalışma süresi:</strong> {{ code_result.answer.execution_time_ms }} ms</p>
                                                                 <p class="small text-secondary mb-1">Karmaşıklık, kaynak koddan statik olarak tahmin edilmiştir; bellek miktarı ölçülmemiştir.</p>
+                                                                {% if code_report.get('test_results') %}
+                                                                    <details class="mb-2">
+                                                                        <summary>Test case ayrıntıları</summary>
+                                                                        <ul class="list-group list-group-flush mt-2">
+                                                                            {% for test in code_report.get('test_results', []) %}
+                                                                                <li class="list-group-item px-0">
+                                                                                    <strong>Test {{ test.position }}{% if test.hidden %} (gizli){% endif %}</strong>
+                                                                                    <span class="{% if test.passed %}text-success{% else %}text-danger{% endif %}">{{ 'Geçti' if test.passed else ('Zaman aşımı' if test.timeout else 'Kaldı') }}</span>
+                                                                                    <div class="small text-secondary">Beklenen: <code>{{ test.expected_output }}</code> · Alınan: <code>{{ test.actual_output }}</code></div>
+                                                                                    {% if test.error_output %}<pre class="small text-danger mb-0">{{ test.error_output }}</pre>{% endif %}
+                                                                                </li>
+                                                                            {% endfor %}
+                                                                        </ul>
+                                                                    </details>
+                                                                {% endif %}
                                                                 <details class="mt-2"><summary>Kaynak kod</summary><pre class="small mb-0 mt-2">{{ code_result.answer.source_code }}</pre></details>
                                                             {% else %}
                                                                 <p class="small text-secondary mb-0">Kod cevabı gönderilmemiş.</p>

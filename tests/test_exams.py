@@ -351,6 +351,7 @@ class ExamWorkflowTests(unittest.TestCase):
         with self.app.app_context():
             assignment = db.session.get(ExamAssignment, assignment_id)
             self.assertEqual(assignment.score, 1)
+            self.assertEqual(assignment.weighted_score, 100)
             self.assertIsNotNone(assignment.submitted_at)
             self.assertEqual(len(assignment.answers), 1)
 
@@ -457,7 +458,17 @@ class ExamWorkflowTests(unittest.TestCase):
                 "compile_output": "Derleme başarılı.",
                 "test_passed": 0,
                 "test_total": 1,
-                "test_results": [],
+                "test_results": [
+                    {
+                        "position": 1,
+                        "passed": False,
+                        "actual_output": "wrong",
+                        "expected_output": "hello",
+                        "hidden": False,
+                        "timeout": False,
+                        "error_output": "",
+                    }
+                ],
                 "time_complexity": "O(1)",
                 "space_complexity": "O(n)",
                 "peak_memory_kb": 0,
@@ -479,6 +490,16 @@ class ExamWorkflowTests(unittest.TestCase):
             self.assertIn("hello", code_answer.source_code)
             self.assertEqual(code_answer.score, 25)
             self.assertIsInstance(code_answer.report_json, str)
+            exam_id = assignment.exam_id
+
+        self.client.post("/auth/logout")
+        self.login("teacher", "teacher-pass")
+        results = self.client.get(
+            "/teacher/exams/{}/results".format(exam_id)
+        )
+        self.assertEqual(results.status_code, 200)
+        self.assertIn("Derleme başarılı".encode("utf-8"), results.data)
+        self.assertIn("Test case ayrıntıları".encode("utf-8"), results.data)
 
     def test_student_registration_receives_future_exams_only(self):
         future_starts = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(

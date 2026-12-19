@@ -82,11 +82,15 @@
                                                                 {% if code_result.answer.compile_output %}<details class="mb-2"><summary>Derleme çıktısı</summary><pre class="small mb-0 mt-2">{{ code_result.answer.compile_output }}</pre></details>{% endif %}
                                                                 <p class="small mb-1"><strong>Testler:</strong> {{ code_result.answer.test_passed }} / {{ code_result.answer.test_total }}</p>
                                                                 <p class="small mb-1"><strong>Kod puanı:</strong> {{ code_result.answer.score }} / 100</p>
+                                                                {% if code_report.get('compile_success') %}
                                                                 <p class="small mb-1"><strong>Zaman:</strong> {{ code_result.answer.time_complexity }} · Beklenen: {{ exam_question.question.expected_time_complexity }}</p>
                                                                 <p class="small mb-1"><strong>Bellek:</strong> {{ code_result.answer.space_complexity }} · Beklenen: {{ exam_question.question.expected_space_complexity }}</p>
                                                                 <p class="small mb-1"><strong>Çalışma süresi:</strong> {{ code_result.answer.execution_time_ms }} ms</p>
                                                                 <p class="small mb-1"><strong>En yüksek bellek:</strong> {{ code_result.answer.peak_memory_kb }} KB</p>
                                                                 {% with report = code_report %}{% include "measurements.html" %}{% endwith %}
+                                                                {% else %}
+                                                                <p class="small text-secondary mb-1">Kod derlenmediği için karmaşıklık ölçülmedi.</p>
+                                                                {% endif %}
                                                                 {% if code_report.get('test_results') %}
                                                                     <details class="mb-2">
                                                                         <summary>Test case ayrıntıları</summary>

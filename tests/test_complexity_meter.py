@@ -75,6 +75,20 @@ class ComplexityMeterTests(unittest.TestCase):
         )
         self.assertEqual(result["test_passed"], 1)
 
+    @unittest.skipIf(_find_compiler() is None, "GCC/Clang is not installed")
+    def test_compile_errors_do_not_expose_the_temporary_folder(self):
+        result = compile_and_run("int main(void){ int x = ; }", [])
+        self.assertFalse(result["compile_success"])
+        self.assertIn("submission.c:1:", result["compile_output"])
+        self.assertNotIn("examflow-c-", result["compile_output"])
+
+    def test_rejects_underscore_popen(self):
+        result = compile_and_run(
+            'int main(void){_popen("calc","r");return 0;}', []
+        )
+        self.assertIn("popen", result["compile_output"])
+        self.assertFalse(result["compile_success"])
+
 
 if __name__ == "__main__":
     unittest.main()

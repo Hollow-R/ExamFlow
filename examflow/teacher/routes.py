@@ -696,6 +696,11 @@ def exam_results(exam_id):
             )
             abort(500)
         code_reports[answer.id] = report
+    # Derlenmeyen kod çalışmadığı için süre ve karmaşıklık istatistiğine girmez.
+    compiled_answers = [
+        answer for answer in code_answers
+        if code_reports[answer.id].get("compile_success")
+    ]
     class_average = (
         round(sum(submitted_scores) / len(submitted_scores), 1)
         if submitted_scores
@@ -716,22 +721,22 @@ def exam_results(exam_id):
     )
     average_execution_ms = (
         round(
-            sum(answer.execution_time_ms for answer in code_answers)
-            / len(code_answers)
+            sum(answer.execution_time_ms for answer in compiled_answers)
+            / len(compiled_answers)
         )
-        if code_answers
+        if compiled_answers
         else 0
     )
     space_complexity_counts = {
         complexity: sum(
-            1 for answer in code_answers
+            1 for answer in compiled_answers
             if answer.space_complexity == complexity
         )
         for complexity in SPACE_COMPLEXITIES
     }
     time_complexity_counts = {
         complexity: sum(
-            1 for answer in code_answers
+            1 for answer in compiled_answers
             if answer.time_complexity == complexity
         )
         for complexity in TIME_COMPLEXITIES

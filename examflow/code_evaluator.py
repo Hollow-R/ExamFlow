@@ -72,7 +72,7 @@ def compile_and_run(
 
     forbidden_patterns = (
         r"\bsystem\s*\(",
-        r"\bpopen\s*\(",
+        r"\b_?w?popen\s*\(",
         r"\bfreopen\s*\(",
     )
     for pattern in forbidden_patterns:
@@ -142,6 +142,8 @@ def compile_and_run(
         compile_output = (
             compile_process.stdout + compile_process.stderr
         ).decode("utf-8", errors="replace").strip()
+        # Geçici klasör yolunu öğrenciye gösterme.
+        compile_output = compile_output.replace(workdir + os.sep, "")
         if compile_process.returncode != 0:
             return {
                 "compile_success": False,

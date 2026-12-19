@@ -248,6 +248,72 @@ class ExamWorkflowTests(unittest.TestCase):
                 Question.query.filter_by(text="Test ağırlıklarını doğrula.").first()
             )
 
+    def test_teacher_can_edit_coding_question_test_cases(self):
+        self.login("teacher", "teacher-pass")
+        data = {
+            "question_type": "coding",
+            "text": "Toplam",
+            "category_id": str(self.category_id),
+            "difficulty": "easy",
+            "expected_time_complexity": "O(n)",
+            "expected_space_complexity": "O(1)",
+            "complexity_input": "{n}",
+            "test_input": ["3", "10"],
+            "test_output": ["6", "55"],
+        }
+        self.client.post("/teacher/questions", data=data)
+        with self.app.app_context():
+            question_id = Question.query.filter_by(text="Toplam").one().id
+        data.update(test_input=["4", "5"], test_output=["10", "15"])
+        response = self.client.post(
+            "/teacher/questions/{}/edit".format(question_id), data=data
+        )
+        self.assertEqual(response.status_code, 302)
+        with self.app.app_context():
+            question = db.session.get(Question, question_id)
+            self.assertEqual(question.complexity_input, "{n}")
+            self.assertEqual(
+                [case.expected_output for case in question.test_cases], ["10", "15"]
+            )
+
+    def test_compiling_keeps_other_answers(self):
+        with self.app.app_context():
+            shared = dict(
+                teacher_id=self.teacher_id,
+                category_id=self.category_id,
+                difficulty="easy",
+            )
+            classic = Question(
+                text="K", question_type="classic", expected_answer="x", **shared
+            )
+            coding = Question(text="C", question_type="coding", **shared)
+            db.session.add_all([classic, coding])
+            db.session.commit()
+            ids = [self.question_id, classic.id, coding.id]
+            option_id = db.session.get(Question, self.question_id).options[1].id
+        self.login("student")
+        assignment_id, _ = self.create_assignment(question_ids=ids)
+        with self.app.app_context():
+            mc, text, code = [
+                item.id
+                for item in db.session.get(
+                    ExamAssignment, assignment_id
+                ).exam.exam_questions
+            ]
+        response = self.client.post(
+            "/student/exams/{}".format(assignment_id),
+            data={
+                "answer_{}".format(mc): option_id,
+                "text_answer_{}".format(text): "klasik-cevabim",
+                "code_answer_{}".format(code): "int main(void) { return 0; }",
+                "compile_question_id": code,
+            },
+        )
+        page = response.get_data(as_text=True)
+        self.assertIn('value="{}" checked'.format(option_id), page)
+        self.assertIn("klasik-cevabim", page)
+        self.assertIn("int main(void) { return 0; }", page)
+
     def test_existing_question_table_migrates_without_losing_rows(self):
         with self.app.app_context():
             db.drop_all()
@@ -488,7 +554,7 @@ class ExamWorkflowTests(unittest.TestCase):
             self.assertEqual(len(assignment.code_answers), 1)
             code_answer = assignment.code_answers[0]
             self.assertIn("hello", code_answer.source_code)
-            self.assertEqual(code_answer.score, 25)
+            self.assertEqual(code_answer.score, 0)
             self.assertIsInstance(code_answer.report_json, str)
             exam_id = assignment.exam_id
 

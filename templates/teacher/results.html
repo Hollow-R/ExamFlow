@@ -19,10 +19,14 @@
         <div class="col-6 col-lg-3"><div class="card border-0 shadow-sm"><div class="card-body"><span class="text-secondary small">Kod test geçişi</span><div class="h4 mb-0">%{{ code_pass_ratio }}</div></div></div></div>
         <div class="col-6 col-lg-3"><div class="card border-0 shadow-sm"><div class="card-body"><span class="text-secondary small">Ortalama test çalışma süresi</span><div class="h4 mb-0">{{ average_execution_ms }} ms</div></div></div></div>
     </section>
-    <p class="small text-secondary mt-2">Bellek değerleri ölçülmüyor; aşağıda kaynak koddan statik alan karmaşıklığı tahminleri gösterilir.</p>
+    <section class="d-flex flex-wrap gap-2 mt-3 mb-2">
+        {% for complexity, count in time_complexity_counts.items() %}
+            <span class="badge text-bg-light">Zaman {{ complexity }}: {{ count }}</span>
+        {% endfor %}
+    </section>
     <section class="d-flex flex-wrap gap-2 mb-3">
         {% for complexity, count in space_complexity_counts.items() %}
-            <span class="badge text-bg-light">{{ complexity }} alan tahmini: {{ count }}</span>
+            <span class="badge text-bg-light">Bellek {{ complexity }}: {{ count }}</span>
         {% endfor %}
     </section>
     <section class="card border-0 shadow-sm mt-4">
@@ -81,7 +85,8 @@
                                                                 <p class="small mb-1"><strong>Zaman:</strong> {{ code_result.answer.time_complexity }} · Beklenen: {{ exam_question.question.expected_time_complexity }}</p>
                                                                 <p class="small mb-1"><strong>Bellek:</strong> {{ code_result.answer.space_complexity }} · Beklenen: {{ exam_question.question.expected_space_complexity }}</p>
                                                                 <p class="small mb-1"><strong>Çalışma süresi:</strong> {{ code_result.answer.execution_time_ms }} ms</p>
-                                                                <p class="small text-secondary mb-1">Karmaşıklık, kaynak koddan statik olarak tahmin edilmiştir; bellek miktarı ölçülmemiştir.</p>
+                                                                <p class="small mb-1"><strong>En yüksek bellek:</strong> {{ code_result.answer.peak_memory_kb }} KB</p>
+                                                                {% with report = code_report %}{% include "measurements.html" %}{% endwith %}
                                                                 {% if code_report.get('test_results') %}
                                                                     <details class="mb-2">
                                                                         <summary>Test case ayrıntıları</summary>

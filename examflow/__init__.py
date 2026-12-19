@@ -180,6 +180,7 @@ def _migrate_question_schema():
             ("starter_code", "TEXT NOT NULL DEFAULT ''"),
             ("expected_time_complexity", "VARCHAR(20) NOT NULL DEFAULT ''"),
             ("expected_space_complexity", "VARCHAR(20) NOT NULL DEFAULT ''"),
+            ("complexity_input", "TEXT NOT NULL DEFAULT ''"),
             ("test_timeout_ms", "INTEGER NOT NULL DEFAULT 2000"),
             ("test_score_weight", "INTEGER NOT NULL DEFAULT 70"),
             ("time_complexity_weight", "INTEGER NOT NULL DEFAULT 15"),
@@ -223,6 +224,7 @@ def _migrate_question_schema():
                     starter_code TEXT NOT NULL DEFAULT '',
                     expected_time_complexity VARCHAR(20) NOT NULL DEFAULT '',
                     expected_space_complexity VARCHAR(20) NOT NULL DEFAULT '',
+                    complexity_input TEXT NOT NULL DEFAULT '',
                     test_timeout_ms INTEGER NOT NULL DEFAULT 2000,
                     test_score_weight INTEGER NOT NULL DEFAULT 70,
                     time_complexity_weight INTEGER NOT NULL DEFAULT 15,
@@ -243,7 +245,7 @@ def _migrate_question_schema():
                 INSERT INTO questions (
                     id, teacher_id, category_id, text, difficulty, question_type,
                     expected_answer, starter_code, expected_time_complexity,
-                    expected_space_complexity, test_timeout_ms, test_score_weight,
+                    expected_space_complexity, complexity_input, test_timeout_ms, test_score_weight,
                     time_complexity_weight, space_complexity_weight
                 )
                 SELECT id, teacher_id, category_id, text, difficulty,
@@ -251,6 +253,7 @@ def _migrate_question_schema():
                        COALESCE(starter_code, ''),
                        COALESCE(expected_time_complexity, ''),
                        COALESCE(expected_space_complexity, ''),
+                       COALESCE(complexity_input, ''),
                        COALESCE(test_timeout_ms, 2000),
                        COALESCE(test_score_weight, 70),
                        COALESCE(time_complexity_weight, 15),

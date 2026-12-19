@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 import time
 
+from .complexity_meter import infer_input_template, measure_complexity
+
 
 TIME_COMPLEXITIES = (
     "O(1)",
@@ -19,7 +21,29 @@ TIME_COMPLEXITIES = (
 SPACE_COMPLEXITIES = ("O(1)", "O(log n)", "O(n)", "O(n^2)")
 
 
-def compile_and_run(source_code, test_cases, timeout_ms=2000):
+def _find_compiler():
+    compiler = shutil.which("gcc") or shutil.which("clang")
+    if compiler is None and os.name == "nt":
+        # CodeBlocks derleyiciyi PATH'e eklemeden kurar.
+        for variable in ("ProgramFiles", "ProgramFiles(x86)"):
+            compiler = shutil.which(
+                "gcc",
+                path=os.path.join(
+                    os.environ.get(variable, ""), "CodeBlocks", "MinGW", "bin"
+                ),
+            )
+            if compiler is not None:
+                break
+    return compiler
+
+
+def _normalize_newlines(value):
+    return str(value).replace("\r\n", "\n")
+
+
+def compile_and_run(
+    source_code, test_cases, timeout_ms=2000, complexity_input=""
+):
     time_complexity, space_complexity = infer_complexities(
         source_code if isinstance(source_code, str) else ""
     )
@@ -64,7 +88,7 @@ def compile_and_run(source_code, test_cases, timeout_ms=2000):
                 "peak_memory_kb": 0,
             }
 
-    compiler = shutil.which("gcc") or shutil.which("clang")
+    compiler = _find_compiler()
     if compiler is None:
         return {
             "compile_success": False,
@@ -86,23 +110,35 @@ def compile_and_run(source_code, test_cases, timeout_ms=2000):
         with open(source_path, "w", encoding="utf-8", newline="\n") as source_file:
             source_file.write(source_code)
 
-        compile_process = subprocess.run(
-            [
-                compiler,
-                "-std=c11",
-                "-O0",
-                "-Wall",
-                "-Wextra",
-                source_path,
-                "-o",
-                executable_path,
-            ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            timeout=10,
-            check=False,
-            cwd=workdir,
+        compiler_env = dict(os.environ)
+        compiler_env["PATH"] = (
+            os.path.dirname(compiler) + os.pathsep + compiler_env.get("PATH", "")
         )
+        compile_command = [
+            compiler,
+            "-std=c11",
+            "-O0",
+            "-Wall",
+            "-Wextra",
+            source_path,
+            "-o",
+            executable_path,
+        ]
+        try:
+            compile_process = subprocess.run(
+                compile_command,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                timeout=10,
+                check=False,
+                cwd=workdir,
+                env=compiler_env,
+            )
+        except subprocess.TimeoutExpired:
+            compile_process = subprocess.CompletedProcess(
+                compile_command, 1, b"",
+                "Derleme zaman aşımına uğradı.".encode("utf-8"),
+            )
         compile_output = (
             compile_process.stdout + compile_process.stderr
         ).decode("utf-8", errors="replace").strip()
@@ -124,8 +160,10 @@ def compile_and_run(source_code, test_cases, timeout_ms=2000):
         total_execution_ms = 0
         peak_memory_kb = 0
         for index, test_case in enumerate(test_cases, start=1):
-            input_text = test_case.get("input_text", "")
-            expected_output = test_case.get("expected_output", "")
+            input_text = _normalize_newlines(test_case.get("input_text", ""))
+            expected_output = _normalize_newlines(
+                test_case.get("expected_output", "")
+            )
             case_timeout_ms = max(
                 100,
                 min(int(test_case.get("timeout_ms", timeout_ms)), 10000),
@@ -188,6 +226,18 @@ def compile_and_run(source_code, test_cases, timeout_ms=2000):
                     }
                 )
 
+        measured = measure_complexity(
+            source_code,
+            complexity_input.strip() or infer_input_template(test_cases),
+            compiler,
+            workdir,
+            compiler_env,
+        )
+        if measured is not None:
+            time_complexity = measured["time_complexity"]
+            space_complexity = measured["space_complexity"]
+            peak_memory_kb = measured["peak_memory_kb"]
+
     return {
         "compile_success": True,
         "compile_output": compile_output or "Derleme başarılı.",
@@ -207,6 +257,8 @@ def compile_and_run(source_code, test_cases, timeout_ms=2000):
         "time_complexity": time_complexity,
         "space_complexity": space_complexity,
         "peak_memory_kb": peak_memory_kb,
+        "analysis_method": "measured" if measured else "static_source_estimate",
+        "measurements": measured["measurements"] if measured else [],
         "execution_time_ms": total_execution_ms,
     }
 
@@ -449,7 +501,11 @@ def build_complexity_report(source_code, evaluation):
         "test_total": evaluation["test_total"],
         "time_complexity": evaluation.get("time_complexity", ""),
         "space_complexity": evaluation.get("space_complexity", ""),
-        "analysis_method": "static_source_estimate",
+        "analysis_method": evaluation.get(
+            "analysis_method", "static_source_estimate"
+        ),
+        "measurements": evaluation.get("measurements", []),
+        "peak_memory_kb": evaluation.get("peak_memory_kb", 0),
         "execution_time_ms": evaluation.get("execution_time_ms", 0),
         "test_results": evaluation.get("test_results", []),
     }

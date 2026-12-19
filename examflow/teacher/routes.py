@@ -274,6 +274,11 @@ def questions():
                 expected_answer=(
                     expected_answer if question_type == "classic" else ""
                 ),
+                complexity_input=(
+                    request.form.get("complexity_input", "").strip()
+                    if question_type == "coding"
+                    else ""
+                ),
                 starter_code=(
                     form_starter_code if question_type == "coding" else ""
                 ),
@@ -450,6 +455,11 @@ def edit_question(question_id):
             question.expected_answer = (
                 expected_answer if question_type == "classic" else ""
             )
+            question.complexity_input = (
+                request.form.get("complexity_input", "").strip()
+                if question_type == "coding"
+                else ""
+            )
             question.starter_code = (
                 form_starter_code if question_type == "coding" else ""
             )
@@ -483,6 +493,9 @@ def edit_question(question_id):
                 if question_type == "multiple_choice"
                 else []
             )
+            # Eski satırlar önce silinmeli; aksi halde (soru, sıra) çakışır.
+            question.test_cases = []
+            db.session.flush()
             if question_type == "coding":
                 question.test_cases = [
                     CodeTestCase(
@@ -494,8 +507,6 @@ def edit_question(question_id):
                     )
                     for test_case in form_test_cases
                 ]
-            else:
-                question.test_cases = []
             db.session.commit()
             flash("Soru güncellendi.", "success")
             return redirect(url_for("teacher.questions"))
@@ -718,6 +729,13 @@ def exam_results(exam_id):
         )
         for complexity in SPACE_COMPLEXITIES
     }
+    time_complexity_counts = {
+        complexity: sum(
+            1 for answer in code_answers
+            if answer.time_complexity == complexity
+        )
+        for complexity in TIME_COMPLEXITIES
+    }
     return render_template(
         "teacher/results.html",
         exam=exam,
@@ -729,6 +747,7 @@ def exam_results(exam_id):
         code_pass_ratio=code_pass_ratio,
         average_execution_ms=average_execution_ms,
         space_complexity_counts=space_complexity_counts,
+        time_complexity_counts=time_complexity_counts,
         code_reports=code_reports,
     )
 

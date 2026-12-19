@@ -62,10 +62,10 @@
                         <p class="mb-3">{{ exam_question.question.text }}</p>
                         {% if exam_question.question.question_type == 'classic' %}
                             <label class="form-label" for="text-answer-{{ exam_question.id }}">Cevabınız</label>
-                            <textarea class="form-control" id="text-answer-{{ exam_question.id }}" name="text_answer_{{ exam_question.id }}" rows="4" maxlength="10000"></textarea>
+                            <textarea class="form-control" id="text-answer-{{ exam_question.id }}" name="text_answer_{{ exam_question.id }}" rows="4" maxlength="10000">{{ request.form.get('text_answer_%d' % exam_question.id, '') }}</textarea>
                         {% elif exam_question.question.question_type == 'coding' %}
                             <label class="form-label" for="code-answer-{{ exam_question.id }}">C kaynak kodu</label>
-                            <textarea class="form-control font-monospace" id="code-answer-{{ exam_question.id }}" name="code_answer_{{ exam_question.id }}" rows="14" maxlength="100000">{{ compile_reports[exam_question.id].source_code if compile_reports and exam_question.id in compile_reports else exam_question.question.starter_code }}</textarea>
+                            <textarea class="form-control font-monospace" id="code-answer-{{ exam_question.id }}" name="code_answer_{{ exam_question.id }}" rows="14" maxlength="100000">{{ request.form.get('code_answer_%d' % exam_question.id, exam_question.question.starter_code) }}</textarea>
                             <div class="d-flex justify-content-between align-items-center mt-2">
                                 <span class="small text-secondary">Beklenen zaman: {{ exam_question.question.expected_time_complexity }} · Beklenen bellek: {{ exam_question.question.expected_space_complexity }}</span>
                                 <button class="btn btn-outline-primary" type="submit" name="compile_question_id" value="{{ exam_question.id }}">Derle ve test et</button>
@@ -95,15 +95,17 @@
                                             </ul>
                                         {% endif %}
                                     {% endif %}
-                                    <p class="small mb-0 mt-2">Kaynak koddan statik tahmin: zaman {{ report.time_complexity }} · bellek {{ report.space_complexity }}</p>
-                                    <p class="small mb-0">Bu tahmin çalışma süresi veya gerçek RAM ölçümü değildir.</p>
+                                    {% if report.compile_success %}
+                                        <p class="small mb-0 mt-2"><strong>Zaman:</strong> {{ report.time_complexity }} · <strong>Bellek:</strong> {{ report.space_complexity }}</p>
+                                        {% include "measurements.html" %}
+                                    {% endif %}
                                 </div>
                             {% endif %}
                         {% else %}
                             <div class="d-grid gap-2">
                                 {% for option in exam_question.question.options %}
                                     <label class="answer-option">
-                                        <input class="form-check-input" type="radio" name="answer_{{ exam_question.id }}" value="{{ option.id }}">
+                                        <input class="form-check-input" type="radio" name="answer_{{ exam_question.id }}" value="{{ option.id }}" {% if request.form.get('answer_%d' % exam_question.id) == option.id|string %}checked{% endif %}>
                                         <span>{{ option.text }}</span>
                                     </label>
                                 {% endfor %}

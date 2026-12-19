@@ -1,0 +1,15 @@
+{% if report.measurements %}
+    <details class="mb-2">
+        <summary class="small">Büyüyen girdilerle ölçüm</summary>
+        <table class="table table-sm small mb-0 mt-2">
+            <thead><tr><th>n</th><th>Süre (ms)</th><th>Adım</th><th>Bellek (bayt)</th></tr></thead>
+            <tbody>
+                {% for point in report.measurements %}
+                    <tr><td>{{ point.n }}</td><td>{{ point.time_ms }}</td><td>{{ point.steps }}</td><td>{{ point.memory_bytes }}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </details>
+{% else %}
+    <p class="small text-secondary mb-1">Büyüyen girdiyle ölçüm yapılamadı; karmaşıklık kaynak koddan tahmin edildi.</p>
+{% endif %}

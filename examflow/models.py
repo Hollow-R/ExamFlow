@@ -69,6 +69,7 @@ class Question(db.Model):
     starter_code = db.Column(db.Text, nullable=False, default="")
     expected_time_complexity = db.Column(db.String(20), nullable=False, default="")
     expected_space_complexity = db.Column(db.String(20), nullable=False, default="")
+    complexity_input = db.Column(db.Text, nullable=False, default="")
     test_timeout_ms = db.Column(db.Integer, nullable=False, default=2000)
     test_score_weight = db.Column(db.Integer, nullable=False, default=70)
     time_complexity_weight = db.Column(db.Integer, nullable=False, default=15)

@@ -81,6 +81,11 @@
                         </div>
                     </div>
                     <div class="mb-3">
+                        <label class="form-label" for="complexity-input">Karmaşıklık ölçüm girdisi</label>
+                        <textarea class="form-control font-monospace" id="complexity-input" name="complexity_input" rows="3" placeholder="{n}&#10;{dizi}">{{ request.form.get('complexity_input', question.complexity_input) }}</textarea>
+                        <div class="form-text">Boş bırakılırsa test girdilerinden anlaşılır. Kullanılabilenler: {n} boyut, {dizi} n karışık sayı, {sirali} n sıralı sayı, {x} dizide olmayan sayı, {metin} n harf. Bellek ölçümüne öğrencinin n'ye göre ayırdığı diziler de dahildir.</div>
+                    </div>
+                    <div class="mb-3">
                         <label class="form-label" for="test-timeout">Varsayılan test süresi (ms)</label>
                         <input class="form-control" id="test-timeout" name="test_timeout_ms" type="number" min="100" max="10000" value="{{ form_test_timeout_ms if form_test_timeout_ms is not none else question.test_timeout_ms }}">
                     </div>

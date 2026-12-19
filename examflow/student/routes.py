@@ -98,6 +98,7 @@ def take_exam(assignment_id):
                         source_code,
                         test_cases,
                         exam_question.question.test_timeout_ms,
+                        exam_question.question.complexity_input,
                     )
                     compile_reports[exam_question.id]["source_code"] = source_code
             else:
@@ -130,6 +131,7 @@ def take_exam(assignment_id):
                             source_code,
                             test_cases,
                             question.test_timeout_ms,
+                            question.complexity_input,
                         )
                         test_ratio = (
                             evaluation["test_passed"] / evaluation["test_total"]
@@ -159,6 +161,9 @@ def take_exam(assignment_id):
                                 else 0
                             )
                         )
+                        if test_ratio == 0:
+                            # Hiç test geçmeyen kod karmaşıklıktan puan alamaz.
+                            code_score = 0
                         coding_score_sum += code_score
                         if test_ratio == 1 and time_match and space_match:
                             score += 1
